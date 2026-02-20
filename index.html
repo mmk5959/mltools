@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>강화 시뮬레이션 계산기</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background: #f5f5f5;
+  color: #1a1a1a;
+  line-height: 1.6;
+  padding: 24px 16px;
+}
+
+.container { max-width: 720px; margin: 0 auto; }
+
+h1 {
+  font-size: 1.5rem;
+  font-weight: 700;
+  text-align: center;
+  margin-bottom: 24px;
+}
+
+.card {
+  background: #fff;
+  border: 1px solid #e0e0e0;
+  border-radius: 8px;
+  padding: 20px;
+  margin-bottom: 16px;
+}
+
+.card h2 {
+  font-size: 1rem;
+  font-weight: 600;
+  margin-bottom: 16px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #eee;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.form-group { display: flex; flex-direction: column; gap: 4px; }
+.form-group label { font-size: 0.85rem; font-weight: 500; color: #555; }
+.form-group input {
+  padding: 8px 10px;
+  border: 1px solid #d0d0d0;
+  border-radius: 4px;
+  font-size: 0.95rem;
+  width: 100%;
+}
+.form-group input:focus { outline: none; border-color: #4a90d9; }
+
+.price-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.price-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.price-item label {
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: #555;
+  white-space: nowrap;
+}
+.price-item input {
+  width: 80px;
+  padding: 6px 8px;
+  border: 1px solid #d0d0d0;
+  border-radius: 4px;
+  font-size: 0.9rem;
+}
+.price-item input:focus { outline: none; border-color: #4a90d9; }
+
+button {
+  display: block;
+  width: 100%;
+  padding: 12px;
+  margin-top: 16px;
+  background: #1a1a1a;
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+button:hover { background: #333; }
+
+#results { display: none; }
+
+.verdict-good { color: #16a34a; font-weight: 700; }
+.verdict-bad { color: #dc2626; font-weight: 700; }
+
+.stat-row {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.stat-row .stat {
+  font-size: 0.95rem;
+}
+
+.threshold-list {
+  list-style: none;
+  margin-bottom: 12px;
+}
+.threshold-list li {
+  padding: 4px 0;
+  font-size: 0.9rem;
+}
+
+.strategy-grid {
+  overflow-x: auto;
+}
+.strategy-grid table {
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+.strategy-grid th,
+.strategy-grid td {
+  padding: 6px 12px;
+  text-align: center;
+  border: 1px solid #e0e0e0;
+}
+.strategy-grid th {
+  background: #f8f8f8;
+  font-weight: 600;
+}
+.strategy-grid .cell-go {
+  background: #dcfce7;
+  color: #15803d;
+  font-weight: 700;
+}
+.strategy-grid .cell-stop {
+  color: #aaa;
+}
+.strategy-grid .cell-na {
+  background: #fafafa;
+}
+
+.dist-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+.dist-table th,
+.dist-table td {
+  padding: 8px 10px;
+  text-align: right;
+  border-bottom: 1px solid #eee;
+}
+.dist-table th {
+  text-align: right;
+  font-weight: 600;
+  background: #f8f8f8;
+  border-bottom: 2px solid #ddd;
+}
+.dist-table th:first-child,
+.dist-table td:first-child { text-align: left; }
+.dist-table tr:nth-child(even) td { background: #fafafa; }
+.dist-table .row-profit td:last-child { color: #16a34a; font-weight: 600; }
+.dist-table .row-loss td:last-child { color: #dc2626; }
+.dist-table .row-total {
+  font-weight: 700;
+  border-top: 2px solid #ccc;
+}
+.dist-table .row-total td { background: #f8f8f8; }
+
+@media (max-width: 500px) {
+  .form-grid { grid-template-columns: 1fr; }
+  .price-item input { width: 70px; }
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>강화 시뮬레이션 계산기</h1>
+
+  <div class="card">
+    <h2>설정</h2>
+    <div class="form-grid">
+      <div class="form-group">
+        <label>아이템 가격 (만)</label>
+        <input type="number" id="itemCost" value="10">
+      </div>
+      <div class="form-group">
+        <label>주문서 가격 (만)</label>
+        <input type="number" id="scrollCost" value="400">
+      </div>
+      <div class="form-group">
+        <label>성공 확률 (%)</label>
+        <input type="number" id="successRate" value="60" min="1" max="100">
+      </div>
+      <div class="form-group">
+        <label>슬롯 수</label>
+        <input type="number" id="maxSlots" value="5" min="1" max="10">
+      </div>
+    </div>
+
+    <div class="form-group" style="margin-top:12px">
+      <label>시세표 (만)</label>
+      <div class="price-grid" id="priceGrid"></div>
+    </div>
+
+    <button onclick="analyze()">분석하기</button>
+  </div>
+
+  <div id="results">
+    <div class="card" id="sec1"></div>
+    <div class="card" id="sec2"></div>
+    <div class="card" id="sec3"></div>
+    <div class="card" id="sec4"></div>
+  </div>
+</div>
+
+<script>
+const DEFAULT_PRICES = [0, 75, 150, 700, 1800, 8500];
+
+function buildPriceGrid() {
+  const n = parseInt(document.getElementById('maxSlots').value) || 5;
+  const grid = document.getElementById('priceGrid');
+  const old = {};
+  grid.querySelectorAll('input').forEach(inp => {
+    old[inp.dataset.idx] = inp.value;
+  });
+  grid.innerHTML = '';
+  for (let i = 0; i <= n; i++) {
+    const item = document.createElement('div');
+    item.className = 'price-item';
+    const lbl = document.createElement('label');
+    lbl.textContent = i + '성';
+    const inp = document.createElement('input');
+    inp.type = 'number';
+    inp.dataset.idx = i;
+    inp.id = 'price' + i;
+    inp.value = old[i] !== undefined ? old[i] : (DEFAULT_PRICES[i] !== undefined ? DEFAULT_PRICES[i] : 0);
+    item.appendChild(lbl);
+    item.appendChild(inp);
+    grid.appendChild(item);
+  }
+}
+
+document.getElementById('maxSlots').addEventListener('input', buildPriceGrid);
+buildPriceGrid();
+
+function fmt(n) {
+  return n.toLocaleString('ko-KR');
+}
+
+function analyze() {
+  const itemCost = parseFloat(document.getElementById('itemCost').value) || 0;
+  const scrollCost = parseFloat(document.getElementById('scrollCost').value) || 0;
+  const rate = (parseFloat(document.getElementById('successRate').value) || 60) / 100;
+  const maxSlots = parseInt(document.getElementById('maxSlots').value) || 5;
+
+  const priceTable = {};
+  for (let i = 0; i <= maxSlots; i++) {
+    priceTable[i] = parseFloat(document.getElementById('price' + i).value) || 0;
+  }
+
+  // ── Phase 1: DP ──
+  const memo = {};
+  const strategy = {};
+
+  function key(a, s) { return a + ',' + s; }
+
+  function getMaxEv(attempts, successes) {
+    const k = key(attempts, successes);
+    if (memo[k] !== undefined) return memo[k];
+
+    const sellPrice = priceTable[successes] || 0;
+
+    if (attempts === maxSlots) {
+      memo[k] = sellPrice;
+      return sellPrice;
+    }
+
+    const valStop = sellPrice;
+    const valGo =
+      rate * getMaxEv(attempts + 1, successes + 1) +
+      (1 - rate) * getMaxEv(attempts + 1, successes) -
+      scrollCost;
+
+    if (valGo > valStop) {
+      memo[k] = valGo;
+      strategy[k] = 'GO';
+    } else {
+      memo[k] = valStop;
+      strategy[k] = 'STOP';
+    }
+    return memo[k];
+  }
+
+  getMaxEv(0, 0);
+
+  // ── Phase 2: Strategy simulation ──
+  const outcomes = {};
+  let queue = [
+    [1, 1, rate],
+    [1, 0, 1 - rate],
+  ];
+
+  while (queue.length) {
+    const [att, suc, prob] = queue.shift();
+    const action = att < maxSlots ? (strategy[key(att, suc)] || 'STOP') : 'STOP';
+
+    if (action === 'STOP') {
+      const revenue = priceTable[suc] || 0;
+      const cost = itemCost + att * scrollCost;
+      if (!outcomes[suc]) outcomes[suc] = { prob: 0, wRev: 0, wCost: 0 };
+      outcomes[suc].prob += prob;
+      outcomes[suc].wRev += prob * revenue;
+      outcomes[suc].wCost += prob * cost;
+    } else {
+      queue.push([att + 1, suc + 1, prob * rate]);
+      queue.push([att + 1, suc, prob * (1 - rate)]);
+    }
+  }
+
+  // ── Phase 3: Brute force simulation ──
+  const bruteOutcomes = {};
+  queue = [
+    [1, 1, rate],
+    [1, 0, 1 - rate],
+  ];
+
+  while (queue.length) {
+    const [att, suc, prob] = queue.shift();
+    if (att === maxSlots) {
+      const revenue = priceTable[suc] || 0;
+      const cost = itemCost + maxSlots * scrollCost;
+      if (!bruteOutcomes[suc]) bruteOutcomes[suc] = { prob: 0, wRev: 0, wCost: 0 };
+      bruteOutcomes[suc].prob += prob;
+      bruteOutcomes[suc].wRev += prob * revenue;
+      bruteOutcomes[suc].wCost += prob * cost;
+    } else {
+      queue.push([att + 1, suc + 1, prob * rate]);
+      queue.push([att + 1, suc, prob * (1 - rate)]);
+    }
+  }
+
+  // ── Aggregation ──
+  let expectedProfit = 0;
+  let profitProb = 0;
+  for (const o of Object.values(outcomes)) {
+    const pnl = o.wRev - o.wCost;
+    expectedProfit += pnl;
+    if (pnl > 0) profitProb += o.prob;
+  }
+
+  let bruteProfit = 0;
+  for (const o of Object.values(bruteOutcomes)) {
+    bruteProfit += o.wRev - o.wCost;
+  }
+
+  // ── Render ──
+  document.getElementById('results').style.display = 'block';
+
+  // Section 1
+  const isGood = expectedProfit > 0;
+  document.getElementById('sec1').innerHTML =
+    '<h2>1. 기대수익</h2>' +
+    '<p class="' + (isGood ? 'verdict-good' : 'verdict-bad') + '">' +
+    (isGood ? '강화 추천' : '강화 비추천 (통계적 손해)') + '</p>' +
+    '<div class="stat-row">' +
+    '<span class="stat">기대수익: <b>' + (expectedProfit > 0 ? '+' : '') + fmt(Math.round(expectedProfit * 10) / 10) + '만</b></span>' +
+    '<span class="stat">흑자 확률: <b>' + (profitProb * 100).toFixed(1) + '%</b></span>' +
+    '<span class="stat">손해 확률: <b>' + ((1 - profitProb) * 100).toFixed(1) + '%</b></span>' +
+    '</div>';
+
+  // Section 2
+  let s2 = '<h2>2. 최적 전략</h2><ul class="threshold-list">';
+  for (let att = 1; att < maxSlots; att++) {
+    let minGo = null;
+    for (let suc = 0; suc <= att; suc++) {
+      if (strategy[key(att, suc)] === 'GO') { minGo = suc; break; }
+    }
+    if (minGo === null) {
+      s2 += '<li>' + att + '회 시도 후: 무조건 중단</li>';
+    } else if (minGo === att) {
+      s2 += '<li>' + att + '회 시도 후: ' + minGo + '/' + att + ' 전부 성공 시 계속</li>';
+    } else {
+      s2 += '<li>' + att + '회 시도 후: ' + minGo + '/' + att + ' 이상 성공 시 계속</li>';
+    }
+  }
+  s2 += '</ul>';
+
+  s2 += '<div class="strategy-grid"><table><tr><th></th>';
+  for (let s = 0; s < maxSlots; s++) s2 += '<th>' + s + '성</th>';
+  s2 += '</tr>';
+  for (let att = 1; att < maxSlots; att++) {
+    s2 += '<tr><th>' + att + '회</th>';
+    for (let suc = 0; suc < maxSlots; suc++) {
+      if (suc > att) {
+        s2 += '<td class="cell-na"></td>';
+      } else {
+        const d = strategy[key(att, suc)] || 'STOP';
+        if (d === 'GO') {
+          s2 += '<td class="cell-go">GO</td>';
+        } else {
+          s2 += '<td class="cell-stop">&middot;</td>';
+        }
+      }
+    }
+    s2 += '</tr>';
+  }
+  s2 += '</table></div>';
+  document.getElementById('sec2').innerHTML = s2;
+
+  // Section 3 & 4
+  renderDistTable('sec3', '3. 확률분포 (최적 전략)', outcomes, maxSlots, expectedProfit);
+  renderDistTable('sec4', '4. 확률분포 (무조건 전부 시도)', bruteOutcomes, maxSlots, bruteProfit);
+}
+
+function renderDistTable(elId, title, data, maxSlots, totalProfit) {
+  let html = '<h2>' + title + '</h2>';
+  html += '<table class="dist-table"><thead><tr>' +
+    '<th>결과</th><th>확률</th><th>매출</th><th>비용</th><th>손익</th>' +
+    '</tr></thead><tbody>';
+
+  for (let suc = 0; suc <= maxSlots; suc++) {
+    const o = data[suc];
+    if (!o || o.prob === 0) continue;
+    const rev = o.wRev / o.prob;
+    const cost = o.wCost / o.prob;
+    const profit = rev - cost;
+    const cls = profit > 0 ? 'row-profit' : 'row-loss';
+    html += '<tr class="' + cls + '">' +
+      '<td>' + suc + '성</td>' +
+      '<td>' + (o.prob * 100).toFixed(2) + '%</td>' +
+      '<td>' + fmt(Math.round(rev)) + '</td>' +
+      '<td>' + fmt(Math.round(cost)) + '</td>' +
+      '<td>' + (profit > 0 ? '+' : '') + fmt(Math.round(profit)) + '</td>' +
+      '</tr>';
+  }
+
+  html += '<tr class="row-total">' +
+    '<td>합계</td><td>100.00%</td><td></td><td></td>' +
+    '<td>' + (totalProfit > 0 ? '+' : '') + fmt(Math.round(totalProfit * 10) / 10) + '만</td>' +
+    '</tr>';
+  html += '</tbody></table>';
+  document.getElementById(elId).innerHTML = html;
+}
+</script>
+</body>
+</html>
